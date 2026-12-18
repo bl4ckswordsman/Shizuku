@@ -1,3 +1,7 @@
+> [!NOTE]
+> **Personal Android 17 (QPR1/QPR3) Maintenance Fork**
+> This is a personal maintenance fork of [`thedjchi/Shizuku`](https://github.com/thedjchi/Shizuku) (originally forked from [`RikkaApps/Shizuku`](https://github.com/RikkaApps/Shizuku)) with Android 17 QPR1/QPR3 compatibility fixes.
+
 <div align="center">
    
 # Shizuku

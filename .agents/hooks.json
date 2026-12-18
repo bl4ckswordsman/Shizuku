@@ -1,0 +1,16 @@
+{
+  "shizuku-safety-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./.agents/scripts/pretool-guard.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

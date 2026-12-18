@@ -1,6 +1,8 @@
 package moe.shizuku.manager.adb
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.net.nsd.DiscoveryRequest
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
@@ -18,17 +20,32 @@ class AdbMdns(
     private val observer: Observer<Pair<String, Int>>
 ) {
 
+    private val appContext = context.applicationContext
     private var registered = false
     private var running = false
     private var serviceName: String? = null
     private val listener = DiscoveryListener(this)
-    private val nsdManager: NsdManager = context.getSystemService(NsdManager::class.java)
+    private val nsdManager: NsdManager = appContext.getSystemService(NsdManager::class.java)
 
     fun start() {
         if (running) return
+        if (Build.VERSION.SDK_INT >= 37 &&
+            appContext.checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK") != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(TAG, "Skipping mDNS discovery for $serviceType: ACCESS_LOCAL_NETWORK not granted")
+            return
+        }
         running = true
         if (!registered) {
-            nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
+            Log.w(TAG, "Starting mDNS discovery for $serviceType (sdk=${Build.VERSION.SDK_INT})")
+            if (Build.VERSION.SDK_INT >= 37) {
+                val request = DiscoveryRequest.Builder(serviceType)
+                    .setFlags(DiscoveryRequest.FLAG_NO_PICKER, DiscoveryRequest.FLAG_NO_PICKER)
+                    .build()
+                nsdManager.discoverServices(request, { it.run() }, listener)
+            } else {
+                nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
+            }
         }
     }
 
@@ -36,6 +53,7 @@ class AdbMdns(
         if (!running) return
         running = false
         if (registered) {
+            Log.w(TAG, "Stopping mDNS discovery for $serviceType")
             nsdManager.stopServiceDiscovery(listener)
         }
     }
@@ -67,6 +85,7 @@ class AdbMdns(
                 }
             && isPortAvailable(host, resolvedService.port)
         ) {
+            Log.w(TAG, "Resolved $serviceType at $host:${resolvedService.port}")
             serviceName = resolvedService.serviceName
             observer.onChanged(host to resolvedService.port)
         }
@@ -89,7 +108,7 @@ class AdbMdns(
         }
 
         override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-            Log.v(TAG, "onStartDiscoveryFailed: $serviceType, $errorCode")
+            Log.w(TAG, "onStartDiscoveryFailed: $serviceType, errorCode=$errorCode")
         }
 
         override fun onDiscoveryStopped(serviceType: String) {
@@ -99,7 +118,7 @@ class AdbMdns(
         }
 
         override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
-            Log.v(TAG, "onStopDiscoveryFailed: $serviceType, $errorCode")
+            Log.w(TAG, "onStopDiscoveryFailed: $serviceType, errorCode=$errorCode")
         }
 
         override fun onServiceFound(serviceInfo: NsdServiceInfo) {
@@ -116,7 +135,9 @@ class AdbMdns(
     }
 
     internal class ResolveListener(private val adbMdns: AdbMdns) : NsdManager.ResolveListener {
-        override fun onResolveFailed(nsdServiceInfo: NsdServiceInfo, i: Int) {}
+        override fun onResolveFailed(nsdServiceInfo: NsdServiceInfo, errorCode: Int) {
+            Log.w(TAG, "onResolveFailed: ${nsdServiceInfo.serviceName}, errorCode=$errorCode")
+        }
 
         override fun onServiceResolved(nsdServiceInfo: NsdServiceInfo) {
             adbMdns.onServiceResolved(nsdServiceInfo)

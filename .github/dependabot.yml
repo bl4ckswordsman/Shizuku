@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    groups:
+      gradle-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      # Keep upstream alpha Material 3 Expressive pin unless intentionally upgraded
+      - dependency-name: "com.google.android.material:material"
