@@ -214,6 +214,6 @@ public class ShizukuSettings {
     }
 
     public static int getUpdateMode() {
-        return getPreferences().getInt(Keys.KEY_UPDATE_MODE, UpdateMode.STABLE);
+        return getPreferences().getInt(Keys.KEY_UPDATE_MODE, UpdateMode.OFF);
     }
 }

@@ -1,0 +1,167 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: 'Build and publish a signed beta prerelease APK'
+        type: boolean
+        default: true
+      tag_suffix:
+        description: 'Optional tag suffix (default: short commit SHA)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ github.token }}
+
+  build-and-publish:
+    needs: [release-please]
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'push' && needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true') ||
+        github.event_name == 'workflow_dispatch'
+      )
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - name: Checkout with submodules and full history
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Temurin JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Materialize signing keystore in RUNNER_TEMP (outside checkout)
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          install -m 700 -d "$RUNNER_TEMP/signing"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/signing/release.p12"
+          chmod 600 "$RUNNER_TEMP/signing/release.p12"
+          cat > "$RUNNER_TEMP/signing/signing.properties" <<EOF
+          KEYSTORE_FILE=$RUNNER_TEMP/signing/release.p12
+          KEYSTORE_PASSWORD=$KS_PASS
+          KEYSTORE_ALIAS=$KS_ALIAS
+          KEYSTORE_ALIAS_PASSWORD=$KEY_PASS
+          EOF
+          chmod 600 "$RUNNER_TEMP/signing/signing.properties"
+          echo "SHIZUKU_SIGNING_PROPERTIES=$RUNNER_TEMP/signing/signing.properties" >> "$GITHUB_ENV"
+
+      - name: Run unit tests and assemble signed release APK
+        env:
+          IS_PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
+        run: |
+          GRADLE_ARGS="-PrequireReleaseSigning=true"
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            GRADLE_ARGS="$GRADLE_ARGS -Pbeta"
+          fi
+          ./gradlew :manager:testDebugUnitTest :manager:assembleRelease $GRADLE_ARGS --stacktrace
+
+      - name: Verify APK signature, manifest invariants, and generate SHA256SUMS
+        env:
+          EXPECTED_SHA: ${{ vars.EXPECTED_SIGNING_CERT_SHA256 }}
+        run: |
+          APK=$(find manager/build/outputs/apk/release -name "*.apk" | head -n 1)
+          test -n "$APK"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name "apksigner" | sort -V | tail -n 1)
+          APKANALYZER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name "apkanalyzer" | sort -V | tail -n 1)
+          CERT_OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK")
+          echo "$CERT_OUT"
+          if echo "$CERT_OUT" | grep -qi "Android Debug"; then
+            echo "FATAL: APK was signed with Android Debug certificate!" >&2
+            exit 1
+          fi
+          if [ -n "$EXPECTED_SHA" ]; then
+            echo "$CERT_OUT" | grep -i "SHA-256 digest" | grep -iq "$EXPECTED_SHA"
+          fi
+
+          test "$("$APKANALYZER" manifest application-id "$APK")" = "moe.shizuku.privileged.api"
+          test "$("$APKANALYZER" manifest debuggable "$APK")" = "false"
+
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp "$APK" "$RUNNER_TEMP/dist/"
+          APK_BASENAME=$(basename "$APK")
+          (cd "$RUNNER_TEMP/dist" && sha256sum "$APK_BASENAME" > SHA256SUMS.txt)
+          echo "APK_PATH=$RUNNER_TEMP/dist/$APK_BASENAME" >> "$GITHUB_ENV"
+          echo "SUMS_PATH=$RUNNER_TEMP/dist/SHA256SUMS.txt" >> "$GITHUB_ENV"
+
+      - name: Attest SLSA build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            ${{ env.APK_PATH }}
+            ${{ env.SUMS_PATH }}
+
+      - name: Upload assets to release-please GitHub Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh release upload "$TAG_NAME" "$APK_PATH" "$SUMS_PATH" --clobber
+
+      - name: Publish on-demand prerelease APK
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_PRERELEASE: ${{ inputs.prerelease }}
+          CUSTOM_SUFFIX: ${{ inputs.tag_suffix }}
+        run: |
+          BASE_VER=$(jq -r '."."' .release-please-manifest.json)
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          COUNT=$(git rev-list --count HEAD)
+          SUFFIX="${CUSTOM_SUFFIX:-$SHORT_SHA}"
+          TAG="v${BASE_VER}-beta.r${COUNT}.${SUFFIX}"
+          PRERELEASE_FLAG=""
+          [ "$IS_PRERELEASE" = "true" ] && PRERELEASE_FLAG="--prerelease"
+          gh release create "$TAG" "$APK_PATH" "$SUMS_PATH" \
+            --target "$GITHUB_SHA" \
+            --title "Shizuku A17 Beta ($TAG)" \
+            --generate-notes \
+            $PRERELEASE_FLAG
+
+      - name: Scrub signing artifacts from RUNNER_TEMP
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/signing"
