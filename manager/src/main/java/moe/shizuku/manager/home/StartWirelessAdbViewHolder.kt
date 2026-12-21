@@ -24,6 +24,7 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.adb.AdbPairingTutorialActivity
 import moe.shizuku.manager.adb.AdbSettings
 import moe.shizuku.manager.adb.AdbStarter
+import moe.shizuku.manager.adb.LocalNetworkPermission
 import moe.shizuku.manager.databinding.HomeItemContainerBinding
 import moe.shizuku.manager.databinding.HomeStartWirelessAdbBinding
 import moe.shizuku.manager.home.showAccessibilityDialog
@@ -77,9 +78,11 @@ class StartWirelessAdbViewHolder(binding: HomeStartWirelessAdbBinding, root: Vie
                 WadbNotEnabledDialogFragment().show(context.asActivity<FragmentActivity>().supportFragmentManager)
             // If ADB IS NOT listening to a TCP port but the device supports TLS, start mDns discovery
             } else if (tcpPort <= 0) {
+                if (!LocalNetworkPermission.ensure(context)) return
                 AdbDialogFragment().show(context.asActivity<FragmentActivity>().supportFragmentManager)
             // If ADB IS listening to a TCP port but the user wants to close it and use TLS instead, close the TCP port and start mDns discovery
             } else if (!tcpMode) {
+                if (!LocalNetworkPermission.ensure(context)) return
                 scope.launch {
                     AdbStarter.stopTcp(context, tcpPort)
                 }
@@ -129,6 +132,7 @@ class StartWirelessAdbViewHolder(binding: HomeStartWirelessAdbBinding, root: Vie
             // Running in a multi-display environment (e.g., Windows Subsystem for Android),
             // pairing dialog can be displayed simultaneously with Shizuku.
             // Input from notification is harder to use under this situation.
+            if (!LocalNetworkPermission.ensure(context)) return
             AdbPairDialogFragment().show(context.asActivity<FragmentActivity>().supportFragmentManager)
         } else {
             context.startActivity(Intent(context, AdbPairingTutorialActivity::class.java))

@@ -68,10 +68,29 @@ object EnvironmentUtils {
     }
 
     /**
-     * adb_wifi_enabled is not redacted on Android 17 QPR1/QPR3 and remains a reliable
-     * positive signal for Wireless Debugging availability.
+     * Positive signal for Wireless Debugging availability. Note that while adb_wifi_enabled
+     * is readable on Android 17 QPR1 stable, QPR3 Beta 1/4 can redact reads to 0 for
+     * third-party apps (see Dimlos-jp/Dimzuku@edcd65f390 and Nightzuku's GSI audit).
      */
     fun isAdbWifiEnabled(context: Context): Boolean {
         return Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1
+    }
+
+    /**
+     * Returns true only when adb_wifi_enabled is reliably confirmed to be 0 (off).
+     * On Android 17+ (API 37+), QPR3 betas can redact adb_wifi_enabled reads to 0,
+     * so a 0 read cannot be treated as proof that Wireless Debugging is disabled.
+     *
+     * Informed by Dimlos-jp/Dimzuku@edcd65f390 (Apache-2.0).
+     */
+    fun isAdbWifiDisabledConfirmed(
+        context: Context,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        reader: (Context) -> Int = { ctx ->
+            Settings.Global.getInt(ctx.contentResolver, "adb_wifi_enabled", 0)
+        }
+    ): Boolean {
+        if (sdkInt >= 37) return false
+        return reader(context) == 0
     }
 }

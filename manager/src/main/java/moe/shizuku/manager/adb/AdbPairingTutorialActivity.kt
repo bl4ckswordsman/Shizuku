@@ -98,11 +98,7 @@ class AdbPairingTutorialActivity : AppBarActivity() {
     // Android 17 (SDK 37) gates local-network access behind ACCESS_LOCAL_NETWORK;
     // Android 16 (SDK 36) uses NEARBY_WIFI_DEVICES. Without a runtime grant the OS
     // intercepts the pairing connection with an endless "choose a device" picker.
-    private fun localNetworkPermission(): String? = when {
-        Build.VERSION.SDK_INT >= 37 -> "android.permission.ACCESS_LOCAL_NETWORK"
-        Build.VERSION.SDK_INT >= 36 -> Manifest.permission.NEARBY_WIFI_DEVICES
-        else -> null
-    }
+    private fun localNetworkPermission(): String? = LocalNetworkPermission.requiredPermission()
 
     private val localNetworkPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {

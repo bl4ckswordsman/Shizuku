@@ -22,7 +22,14 @@ import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 object AdbStarter {
-    suspend fun startAdb(context: Context, port: Int, log: ((String) -> Unit)? = null) {
+    /**
+     * Connects to wireless ADB and starts Shizuku server.
+     *
+     * mDNS-resolved host propagation adapted from rlaksana/Shizuku@a38b46ea82 (Apache-2.0):
+     * Android 17's Local Network Protection may drop loopback connections to a TLS service
+     * advertising a LAN address.
+     */
+    suspend fun startAdb(context: Context, port: Int, host: String = "127.0.0.1", log: ((String) -> Unit)? = null) {
         suspend fun AdbClient.runCommand(cmd: String) {
             command(cmd) { log?.invoke(String(it)) }
         }
@@ -30,7 +37,7 @@ object AdbStarter {
         try {
             ShizukuStateMachine.set(ShizukuStateMachine.State.STARTING)
             log?.invoke("Starting with wireless adb...\n")
-        
+
             withContext(Dispatchers.IO) {
                 val key = runCatching { AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku") }
                     .getOrElse {
@@ -38,30 +45,32 @@ object AdbStarter {
                         else throw AdbKeyException(it)
                     }
 
+                var activeHost = host.ifBlank { "127.0.0.1" }
                 var activePort = port
                 val tcpMode = ShizukuSettings.getTcpMode()
                 val tcpPort = ShizukuSettings.getTcpPort()
                 if (tcpMode && activePort != tcpPort) {
-                    log?.invoke("Connecting on port $activePort...")
+                    log?.invoke("Connecting on $activeHost:$activePort...")
 
-                    AdbClient("127.0.0.1", activePort, key).use { client ->
+                    AdbClient(activeHost, activePort, key).use { client ->
                         client.connect()
 
-                        log?.invoke("Successfully connected on port $activePort...")
+                        log?.invoke("Successfully connected on $activeHost:$activePort...")
                         log?.invoke("\nRestarting in TCP mode port: $tcpPort")
 
+                        activeHost = "127.0.0.1"
                         activePort = tcpPort
                         runCatching {
                             client.command("tcpip:$activePort")
                         }.onFailure { if (it !is EOFException && it !is SocketException) throw it } // Expected when ADB restarts in TCP mode
                     }
                 }
-        
-                log?.invoke("Connecting on port $activePort...")
 
-                AdbClient("127.0.0.1", activePort, key).use { client ->
+                log?.invoke("Connecting on $activeHost:$activePort...")
+
+                AdbClient(activeHost, activePort, key).use { client ->
                     connectWithRetry(client)
-                    log?.invoke("Successfully connected on port $activePort...\n")
+                    log?.invoke("Successfully connected on $activeHost:$activePort...\n")
                     client.runCommand("shell:${Starter.internalCommand}")
                 }
             }

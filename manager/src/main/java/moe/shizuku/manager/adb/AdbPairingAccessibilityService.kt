@@ -24,6 +24,7 @@ import java.net.ConnectException
 
 class AdbPairingAccessibilityService : AccessibilityService() {
 
+    var host: String? = null
     var port: Int? = null
     var password: String? = null
 
@@ -61,26 +62,24 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         if ((event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) == 0) return
         val text = event.source?.text ?: return
 
-        val ipPortRegex = Regex("""(?:\d{1,3}\.){3}\d{1,3}:(\d{2,5})""")
+        val ipPortRegex = Regex("""((?:\d{1,3}\.){3}\d{1,3}):(\d{2,5})""")
         val passwordRegex = Regex("""\d{6}""")
 
-        ipPortRegex.matchEntire(text)
-            ?.groupValues
-            ?.get(1)
-            ?.toIntOrNull()
-            ?.let { port = it }
+        ipPortRegex.matchEntire(text)?.let { match ->
+            host = match.groupValues[1]
+            port = match.groupValues[2].toIntOrNull()
+        }
         passwordRegex.matchEntire(text)
             ?.value
             ?.let { password = it }
 
         if (port != null && password != null) {
+            val resolvedHost = host?.ifBlank { null } ?: "127.0.0.1"
             val port = port!!
             val password = password!!
 
             var toastMsg = getString(R.string.notification_adb_pairing_failed_title)
             GlobalScope.launch(Dispatchers.IO) {
-                val host = "127.0.0.1"
-
                 val key = try {
                     AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
                 } catch (e: Throwable) {
@@ -88,7 +87,7 @@ class AdbPairingAccessibilityService : AccessibilityService() {
                     return@launch
                 }
 
-                AdbPairingClient(host, port, password, key).runCatching {
+                AdbPairingClient(resolvedHost, port, password, key).runCatching {
                     start()
                 }.onFailure {
                     when (it) {

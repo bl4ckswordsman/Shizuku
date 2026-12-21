@@ -33,6 +33,7 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbMdns
 import moe.shizuku.manager.adb.AdbSettings
 import moe.shizuku.manager.adb.AdbStarter
+import moe.shizuku.manager.adb.LocalNetworkPermission
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter.WorkerState
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter.updateNotification
@@ -61,9 +62,23 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 AdbStarter.stopTcp(applicationContext, tcpPort)
             }
 
-            val port = tcpPort.takeIf { !EnvironmentUtils.isWifiRequired() } ?: callbackFlow {
+            val needsMdns = tcpPort <= 0 || EnvironmentUtils.isWifiRequired()
+            if (needsMdns &&
+                LocalNetworkPermission.isEnforcedForMdns(applicationContext) &&
+                !LocalNetworkPermission.isGranted(applicationContext)
+            ) {
+                // Inspired by thejaustin/ShizukuPlus@ddbf16257f (Apache-2.0): fail fast with an
+                // actionable consent notification instead of retrying every 15s timeout.
+                showLocalNetworkConsentNotification(applicationContext)
+                updateNotification(applicationContext, WorkerState.STOPPED)
+                return Result.failure()
+            }
+
+            val endpoint: Pair<String, Int> = if (!needsMdns) {
+                "127.0.0.1" to tcpPort
+            } else callbackFlow {
                 val adbMdns = AdbMdns(applicationContext, AdbMdns.TLS_CONNECT) { p ->
-                    if (p.second > 0) trySend(p.second)
+                    if (p.second > 0) trySend(p)
                 }
 
                 var awaitingAuth = false
@@ -111,9 +126,11 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 val observer = object : ContentObserver(null) {
                     override fun onChange(selfChange: Boolean) {
                         when (Settings.Global.getInt(cr, "adb_wifi_enabled", 0)) {
-                            0 -> if (awaitingAuth) {
-                                close(SecurityException("Network is not authorized for wireless debugging"))
-                            } else handleAuth()
+                            0 -> if (EnvironmentUtils.isAdbWifiDisabledConfirmed(applicationContext)) {
+                                if (awaitingAuth) {
+                                    close(SecurityException("Network is not authorized for wireless debugging"))
+                                } else handleAuth()
+                            }
                             1 -> startDiscoveryWithTimeout()
                         }
                     }
@@ -130,8 +147,8 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     unlockReceiver?.let { applicationContext.unregisterReceiver(it) }
                 }
             }.first()
-            
-            AdbStarter.startAdb(applicationContext, port)
+
+            AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first)
             Starter.waitForBinder()
 
             val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -169,6 +186,39 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 return Result.retry()
             }
         }
+    }
+
+    private fun showLocalNetworkConsentNotification(context: Context) {
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            context.getString(R.string.wadb_notification_title),
+            NotificationManager.IMPORTANCE_HIGH
+        )
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(channel)
+
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null)
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val msg = context.getString(R.string.wadb_local_network_consent_text)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_system_icon)
+            .setContentTitle(context.getString(R.string.wadb_local_network_consent_title))
+            .setContentText(msg)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(msg))
+            .build()
+
+        nm.notify(NOTIFICATION_ID, notification)
     }
 
     private fun showErrorNotification(context: Context, e: Exception) {

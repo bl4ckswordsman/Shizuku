@@ -285,6 +285,9 @@
     <string name="wadb_permission_error_notification_title">Permission Error</string>
     <string name="wadb_permission_error_notification_content">Shizuku needs WRITE_SECURE_SETTINGS to start on boot. Tap to learn how to grant it.</string>
     <string name="wadb_notification_channel">ADB auto-start service</string>
+    <string name="local_network_permission_rationale">Shizuku needs local network permission to discover Wireless debugging.</string>
+    <string name="wadb_local_network_consent_title">Local network permission required</string>
+    <string name="wadb_local_network_consent_text">Allow local network access in App info so Shizuku can discover Wireless debugging in the background.</string>
 
     <!-- Watchdog -->
     <string name="watchdog_running">Watchdog is running</string>

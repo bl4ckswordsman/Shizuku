@@ -48,4 +48,40 @@ class EnvironmentUtilsA17Test {
             )
         )
     }
+
+    @Test
+    fun `isAdbWifiDisabledConfirmed returns true on API 36 when adb_wifi_enabled is 0`() {
+        assertTrue(
+            EnvironmentUtils.isAdbWifiDisabledConfirmed(
+                context = dummyContext,
+                sdkInt = 36,
+                reader = { 0 }
+            )
+        )
+        assertFalse(
+            EnvironmentUtils.isAdbWifiDisabledConfirmed(
+                context = dummyContext,
+                sdkInt = 36,
+                reader = { 1 }
+            )
+        )
+    }
+
+    @Test
+    fun `isAdbWifiDisabledConfirmed returns false on API 37 when adb_wifi_enabled is redacted 0 or 1`() {
+        assertFalse(
+            EnvironmentUtils.isAdbWifiDisabledConfirmed(
+                context = dummyContext,
+                sdkInt = 37,
+                reader = { 0 }
+            )
+        )
+        assertFalse(
+            EnvironmentUtils.isAdbWifiDisabledConfirmed(
+                context = dummyContext,
+                sdkInt = 37,
+                reader = { 1 }
+            )
+        )
+    }
 }
