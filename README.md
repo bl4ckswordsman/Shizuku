@@ -2,6 +2,19 @@
 > **Personal Android 17 (QPR1/QPR3) Maintenance Fork**
 > This is a personal maintenance fork of [`thedjchi/Shizuku`](https://github.com/thedjchi/Shizuku) (originally forked from [`RikkaApps/Shizuku`](https://github.com/RikkaApps/Shizuku)) with Android 17 QPR1/QPR3 compatibility fixes.
 
+<details>
+<summary>Android 17 Community Acknowledgments (Apache-2.0)</summary>
+
+Selected Android 17+ compatibility fixes in this fork were adapted from or informed by Apache-2.0 community forks catalogued in [`frdminc/ShizukuPlus#13`](https://github.com/frdminc/ShizukuPlus/issues/13):
+- [`wanam/Shizuku`](https://github.com/wanam/Shizuku) — throwing `PackageManagerApis` fallbacks, binder liveness checks, and multi-signature `Android17Compat` dispatch
+- [`rlaksana/Shizuku`](https://github.com/rlaksana/Shizuku) — mDNS-resolved host propagation on wireless ADB start, serialized `NsdManager` resolution, and `LocalNetworkPermission` gating
+- [`thejaustin/ShizukuPlus`](https://github.com/thejaustin/ShizukuPlus) — `UserListCompat` for Android 17's 1-arg `IUserManager.getUsers` and fail-fast background local-network consent handling
+- [`rushiranpise/Shizuku-Next`](https://github.com/rushiranpise/Shizuku-Next) — R8 keep rules for `rikka.hidden.compat`, shell-only `InstalledPackagesCompat` entry point, and API 37+ `-XjdwpProvider:none`
+- [`kerneldroid/Nightzuku`](https://github.com/kerneldroid/Nightzuku) — non-cached fallback user lists in `ShizukuSystemApis`, `myUserId()` fix, and auto-granting local-network permissions on attach
+- [`Dimlos-jp/Dimzuku`](https://github.com/Dimlos-jp/Dimzuku) — `adb_wifi_enabled` read-redaction findings on Android 17 QPR3 betas
+
+</details>
+
 <div align="center">
    
 # Shizuku
