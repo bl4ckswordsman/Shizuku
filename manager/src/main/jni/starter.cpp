@@ -70,8 +70,15 @@ v_current = (uintptr_t) v + v_size - sizeof(char *); \
 
 #ifdef JAVA_DEBUGGABLE
 #define ARG_PUSH_DEBUG_ONLY(v, arg) ARG_PUSH(v, arg)
+// Adapted from rushiranpise/Shizuku-Next@36fb26be2a (Apache-2.0): on Android 17+,
+// ART APEX's libadbconnection.so cannot locate libadbconnection_client.so for
+// app_process and aborts before the server loads. Keep --debuggable and disable JDWP.
 #define ARG_PUSH_DEBUG_VM_PARAMS(v) \
-    if (android_get_device_api_level() >= 30) { \
+    if (android_get_device_api_level() >= 37) { \
+        ARG_PUSH(v, "-Xcompiler-option"); \
+        ARG_PUSH(v, "--debuggable"); \
+        ARG_PUSH(v, "-XjdwpProvider:none"); \
+    } else if (android_get_device_api_level() >= 30) { \
         ARG_PUSH(v, "-Xcompiler-option"); \
         ARG_PUSH(v, "--debuggable"); \
         ARG_PUSH(v, "-XjdwpProvider:adbconnection"); \
