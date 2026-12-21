@@ -22,6 +22,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.UserInfo;
 import android.ddm.DdmHandleAppName;
 import android.os.Binder;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -59,6 +60,7 @@ import rikka.shizuku.server.api.IContentProviderUtils;
 import rikka.shizuku.server.util.HandlerUtil;
 import rikka.shizuku.server.util.InstalledPackagesCompat;
 import rikka.shizuku.server.util.UserHandleCompat;
+import rikka.shizuku.server.util.UserListCompat;
 
 public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuClientManager, ShizukuConfigManager> {
 
@@ -270,11 +272,28 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
             reply.putBoolean(BIND_APPLICATION_PERMISSION_GRANTED, Objects.requireNonNull(clientRecord).allowed);
             reply.putBoolean(BIND_APPLICATION_SHOULD_SHOW_REQUEST_PERMISSION_RATIONALE, false);
         } else {
-            try {
-                Android17Compat.grantRuntimePermission(MANAGER_APPLICATION_ID,
-                        WRITE_SECURE_SETTINGS, UserHandleCompat.getUserId(callingUid));
-            } catch (RemoteException e) {
-                LOGGER.w(e, "grant WRITE_SECURE_SETTINGS");
+            int managerUserId = UserHandleCompat.getUserId(callingUid);
+            if (!Android17Compat.grantRuntimePermission(MANAGER_APPLICATION_ID,
+                    WRITE_SECURE_SETTINGS, managerUserId)) {
+                LOGGER.w("grant WRITE_SECURE_SETTINGS failed");
+            }
+            // Inspired by kerneldroid/Nightzuku@74ac13564d (Apache-2.0): best-effort
+            // auto-grant local-network permissions so wireless ADB discovery works smoothly.
+            if (Build.VERSION.SDK_INT >= 36) {
+                try {
+                    Android17Compat.grantRuntimePermission(MANAGER_APPLICATION_ID,
+                            "android.permission.NEARBY_WIFI_DEVICES", managerUserId);
+                } catch (Throwable e) {
+                    LOGGER.w(e, "grant NEARBY_WIFI_DEVICES");
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 37) {
+                try {
+                    Android17Compat.grantRuntimePermission(MANAGER_APPLICATION_ID,
+                            "android.permission.ACCESS_LOCAL_NETWORK", managerUserId);
+                } catch (Throwable e) {
+                    LOGGER.w(e, "grant ACCESS_LOCAL_NETWORK");
+                }
             }
         }
         try {
@@ -293,9 +312,9 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
 
         PackageInfo pi = Android17Compat.getPackageInfo(MANAGER_APPLICATION_ID, 0, userId);
         UserInfo userInfo = UserManagerApis.getUserInfo(userId);
-        boolean isWorkProfileUser = BuildUtils.atLeast30() ?
+        boolean isWorkProfileUser = userInfo != null && (BuildUtils.atLeast30() ?
                 "android.os.usertype.profile.MANAGED".equals(userInfo.userType) :
-                (userInfo.flags & UserInfo.FLAG_MANAGED_PROFILE) != 0;
+                (userInfo.flags & UserInfo.FLAG_MANAGED_PROFILE) != 0);
         if (pi == null && !isWorkProfileUser) {
             LOGGER.w("Manager not found in non work profile user %d. Revoke permission", userId);
             clientRecord.dispatchRequestPermissionResult(requestCode, false);
@@ -454,7 +473,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
         List<PackageInfo> list = new ArrayList<>();
         List<Integer> users = new ArrayList<>();
         if (userId == -1) {
-            users.addAll(UserManagerApis.getUserIdsNoThrow());
+            users.addAll(UserListCompat.getUserIdsNoThrow());
         } else {
             users.add(userId);
         }
@@ -502,7 +521,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
     }
 
     void sendBinderToClient() {
-        for (int userId : UserManagerApis.getUserIdsNoThrow()) {
+        for (int userId : UserListCompat.getUserIdsNoThrow()) {
             sendBinderToClient(this, userId);
         }
     }
@@ -534,7 +553,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
     }
 
     private static void sendBinderToManager(Binder binder) {
-        for (int userId : UserManagerApis.getUserIdsNoThrow()) {
+        for (int userId : UserListCompat.getUserIdsNoThrow()) {
             sendBinderToManager(binder, userId);
         }
     }

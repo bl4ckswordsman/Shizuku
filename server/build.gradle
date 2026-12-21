@@ -12,6 +12,9 @@ android {
     defaultConfig {
         buildConfigField "String", "MANAGER_APPLICATION_ID", "\"${project(':manager').android.defaultConfig.applicationId}\""
     }
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -28,4 +31,7 @@ dependencies {
     implementation project(":server-shared")
     implementation libs.hidden.compat
     compileOnly libs.hidden.stub
+
+    testImplementation "junit:junit:4.13.2"
+    testImplementation libs.hidden.stub
 }
