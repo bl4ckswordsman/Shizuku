@@ -28,7 +28,11 @@ public class ServiceStarter {
 
     static {
         int sdk = Build.VERSION.SDK_INT;
-        if (sdk >= 30) {
+        // Adapted from rushiranpise/Shizuku-Next@36fb26be2a (Apache-2.0): Android 17+'s
+        // ART APEX aborts when adbconnection JDWP is requested from app_process.
+        if (sdk >= 37) {
+            DEBUG_ARGS = "-Xcompiler-option --debuggable -XjdwpProvider:none";
+        } else if (sdk >= 30) {
             DEBUG_ARGS = "-Xcompiler-option" + " --debuggable" +
                     " -XjdwpProvider:adbconnection" +
                     " -XjdwpOptions:suspend=n,server=y";
