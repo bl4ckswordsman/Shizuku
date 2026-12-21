@@ -91,6 +91,7 @@ class StarterActivity : AppBarActivity() {
             hasStarted = true
             viewModel.start(
                 intent.getBooleanExtra(EXTRA_IS_ROOT, false),
+                intent.getStringExtra(EXTRA_HOST) ?: "127.0.0.1",
                 intent.getIntExtra(EXTRA_PORT, 0)
             )
         }
@@ -99,6 +100,7 @@ class StarterActivity : AppBarActivity() {
     companion object {
 
         const val EXTRA_IS_ROOT = "$EXTRA.IS_ROOT"
+        const val EXTRA_HOST = "$EXTRA.HOST"
         const val EXTRA_PORT = "$EXTRA.PORT"
     }
 }
@@ -119,13 +121,13 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
 
     private var started = false
 
-    fun start(root: Boolean, port: Int) {
+    fun start(root: Boolean, host: String, port: Int) {
         if (started) return
         started = true
 
         viewModelScope.launch(handler) {
             if (root) startRoot()
-            else AdbStarter.startAdb(appContext, port, { log(it) })
+            else AdbStarter.startAdb(appContext, port, host) { log(it) }
             Starter.waitForBinder({ log(it) })
         }
     }
