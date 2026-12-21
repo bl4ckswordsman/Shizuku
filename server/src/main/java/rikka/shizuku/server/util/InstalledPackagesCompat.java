@@ -1,5 +1,6 @@
 package rikka.shizuku.server.util;
 
+import android.content.pm.IPackageManager;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.util.Log;
@@ -9,11 +10,40 @@ import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.List;
 
+import rikka.hidden.compat.util.SystemServiceBinder;
+
+/**
+ * Compatibility wrapper for {@code IPackageManager.getInstalledPackages} across Android 17's
+ * {@code ParceledListSlice} -&gt; {@code PackageInfoList} return-type change.
+ *
+ * <p>Service-only entry point adapted from rushiranpise/Shizuku-Next@8e87598909 (Apache-2.0);
+ * uses {@link SystemServiceBinder} directly to avoid fragile reflection on
+ * {@code rikka.hidden.compat.Services} under R8.
+ */
 public final class InstalledPackagesCompat {
 
     private static final String TAG = "InstalledPackagesCompat";
     private static final int ANDROID_13 = 33;
     private static final String PARCELED_LIST_SLICE = "android.content.pm.ParceledListSlice";
+
+    private static volatile SystemServiceBinder<IPackageManager> sPackageManagerBinder;
+
+    private static SystemServiceBinder<IPackageManager> packageManagerBinder() {
+        SystemServiceBinder<IPackageManager> holder = sPackageManagerBinder;
+        if (holder != null) {
+            return holder;
+        }
+        synchronized (InstalledPackagesCompat.class) {
+            holder = sPackageManagerBinder;
+            if (holder == null) {
+                holder = new SystemServiceBinder<>("package", IPackageManager.Stub::asInterface);
+                sPackageManagerBinder = holder;
+            }
+            return holder;
+        }
+    }
+
+    private static volatile Method sGetInstalledPackagesMethod;
 
     private InstalledPackagesCompat() {
     }
@@ -28,32 +58,45 @@ public final class InstalledPackagesCompat {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    public static List<PackageInfo> getInstalledPackages(long flags, int userId) throws ReflectiveOperationException {
+    /**
+     * Queries the hidden {@code IPackageManager} service directly (returning {@code null} on
+     * failure). Used by the manager process so the call goes through {@code ShizukuBinderWrapper}
+     * as shell instead of hitting the app's own filtered {@code PackageManager}.
+     */
+    public static List<PackageInfo> getInstalledPackagesFromService(long flags, int userId) {
         try {
-            Object packageManager = getContextPackageManager();
-            Method method = packageManager.getClass().getMethod("getInstalledPackagesAsUser", int.class, int.class);
-            Object result = invoke(method, packageManager, (int) flags, userId);
-            return result == null ? Collections.emptyList() : (List<PackageInfo>) result;
-        } catch (NoSuchMethodException ignored) {
-        } catch (Exception e) {
-            Log.d(TAG, "getInstalledPackagesAsUser failed, falling back to hidden API", e);
+            return viaHiddenService(flags, userId);
+        } catch (Throwable e) {
+            Log.w(TAG, "getInstalledPackages from package manager service failed", e);
+            return null;
+        }
+    }
+
+    public static List<PackageInfo> getInstalledPackages(long flags, int userId) throws ReflectiveOperationException {
+        return viaHiddenService(flags, userId);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<PackageInfo> viaHiddenService(long flags, int userId) throws ReflectiveOperationException {
+        IPackageManager packageManager = packageManagerBinder().get();
+        if (packageManager == null) {
+            throw new IllegalStateException("package manager service is not available");
         }
 
-        Object packageManager = getPackageManager();
-        Method method;
+        Method method = getInstalledPackagesMethod(packageManager);
         Object result;
-
         if (Build.VERSION.SDK_INT >= ANDROID_13) {
-            method = packageManager.getClass().getMethod("getInstalledPackages", long.class, int.class);
             result = invoke(method, packageManager, flags, userId);
         } else {
-            method = packageManager.getClass().getMethod("getInstalledPackages", int.class, int.class);
             result = invoke(method, packageManager, (int) flags, userId);
         }
 
         if (result == null) {
             return Collections.emptyList();
+        }
+
+        if (result instanceof List) {
+            return (List<PackageInfo>) result;
         }
 
         String resultClassName = result.getClass().getName();
@@ -65,27 +108,28 @@ public final class InstalledPackagesCompat {
         throw new IllegalStateException("Unsupported getInstalledPackages return type: " + resultClassName);
     }
 
-    private static Object getPackageManager() throws ReflectiveOperationException {
-        Class<?> servicesClass = Class.forName("rikka.hidden.compat.Services");
-        var field = servicesClass.getDeclaredField("packageManager");
-        field.setAccessible(true);
-        Object service = field.get(null);
-        return service.getClass().getMethod("get").invoke(service);
-    }
-
-    private static Object getContextPackageManager() throws ReflectiveOperationException {
-        Class<?> activityThreadClass = Class.forName("android.app.ActivityThread");
-        Object activityThread = activityThreadClass.getMethod("currentActivityThread").invoke(null);
-        if (activityThread != null) {
-            Object application = activityThreadClass.getMethod("getApplication").invoke(activityThread);
-            if (application != null) {
-                return application.getClass().getMethod("getPackageManager").invoke(application);
-            }
+    private static Method getInstalledPackagesMethod(Object packageManager) throws NoSuchMethodException {
+        Method cached = sGetInstalledPackagesMethod;
+        if (cached != null) {
+            return cached;
         }
-
-        activityThread = activityThreadClass.getMethod("systemMain").invoke(null);
-        Object systemContext = activityThreadClass.getMethod("getSystemContext").invoke(activityThread);
-        return systemContext.getClass().getMethod("getPackageManager").invoke(systemContext);
+        synchronized (InstalledPackagesCompat.class) {
+            cached = sGetInstalledPackagesMethod;
+            if (cached != null) {
+                return cached;
+            }
+            Class<?> owner = IPackageManager.class.isInstance(packageManager)
+                    ? IPackageManager.class
+                    : packageManager.getClass();
+            Class<?> flagsType = Build.VERSION.SDK_INT >= ANDROID_13 ? long.class : int.class;
+            Method resolved = owner.getMethod("getInstalledPackages", flagsType, int.class);
+            try {
+                resolved.setAccessible(true);
+            } catch (Throwable ignored) {
+            }
+            sGetInstalledPackagesMethod = resolved;
+            return resolved;
+        }
     }
 
     private static Object invoke(Method method, Object receiver, Object... args) throws ReflectiveOperationException {
