@@ -17,6 +17,13 @@
 
 -keepnames class moe.shizuku.api.BinderContainer
 
+# Keep hidden-compat service holders and SystemServiceBinder.get() for Android 17 compat reflection
+# Adapted from rushiranpise/Shizuku-Next@2549fd629b (Apache-2.0)
+-keep class rikka.hidden.compat.Services { *; }
+-keepclassmembers class rikka.hidden.compat.util.SystemServiceBinder {
+    public *** get();
+}
+
 # Missing class android.app.IProcessObserver$Stub
 # Missing class android.app.IUidObserver$Stub
 -keepclassmembers class rikka.hidden.compat.adapter.ProcessObserverAdapter {

@@ -2,13 +2,18 @@ package moe.shizuku.manager.utils
 
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.os.RemoteException
-import rikka.hidden.compat.PermissionManagerApis
-import rikka.hidden.compat.UserManagerApis
 import rikka.hidden.compat.util.SystemServiceBinder
 import rikka.shizuku.ShizukuBinderWrapper
+import rikka.shizuku.server.util.Android17Compat
 import rikka.shizuku.server.util.InstalledPackagesCompat
+import rikka.shizuku.server.util.UserListCompat
 
+/**
+ * Manager-side wrapper for privileged system APIs routed through Shizuku's binder.
+ *
+ * User-list cache hardening adapted from kerneldroid/Nightzuku@74ac13564d (Apache-2.0);
+ * service-only package listing adapted from rushiranpise/Shizuku-Next@8e87598909 (Apache-2.0).
+ */
 object ShizukuSystemApis {
 
     init {
@@ -19,28 +24,35 @@ object ShizukuSystemApis {
 
     private val users = arrayListOf<UserInfoCompat>()
 
-    private fun getUsers(): List<UserInfoCompat> {
-        return if (!ShizukuStateMachine.isRunning()) {
-            arrayListOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
-        } else try {
-            val list = UserManagerApis.getUsers(true, true, true)
-            val users: MutableList<UserInfoCompat> = ArrayList<UserInfoCompat>()
+    private fun fetchUsersOrNull(): List<UserInfoCompat>? {
+        if (!ShizukuStateMachine.isRunning()) {
+            return null
+        }
+        return try {
+            val list = UserListCompat.getUsers(true, true, true)
+            val result = ArrayList<UserInfoCompat>(list.size)
             for (ui in list) {
-                users.add(UserInfoCompat(ui.id, ui.name))
+                result.add(UserInfoCompat(ui.id, ui.name ?: ""))
             }
-            return users
+            result.takeIf { it.isNotEmpty() }
         } catch (tr: Throwable) {
-            arrayListOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
+            null
         }
     }
 
     fun getUsers(useCache: Boolean = true): List<UserInfoCompat> {
         synchronized(users) {
             if (!useCache || users.isEmpty()) {
-                users.clear()
-                users.addAll(getUsers())
+                val fetched = fetchUsersOrNull()
+                if (fetched != null) {
+                    users.clear()
+                    users.addAll(fetched)
+                } else if (!useCache || users.isEmpty()) {
+                    // Do not cache fallback/failed user lists so later calls retry.
+                    return listOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
+                }
             }
-            return users
+            return ArrayList(users)
         }
     }
 
@@ -54,22 +66,16 @@ object ShizukuSystemApis {
     fun getInstalledPackages(flags: Long, userId: Int): List<PackageInfo> {
         return if (!ShizukuStateMachine.isRunning()) {
             ArrayList()
-        } else try {
-            InstalledPackagesCompat.getInstalledPackages(flags, userId)
-        } catch (tr: RemoteException) {
-            throw RuntimeException(tr.message, tr)
-        } catch (tr: ReflectiveOperationException) {
-            throw RuntimeException(tr.message, tr)
+        } else {
+            InstalledPackagesCompat.getInstalledPackagesFromService(flags, userId) ?: ArrayList()
         }
     }
 
     fun checkPermission(permName: String, pkgName: String, userId: Int): Int {
         return if (!ShizukuStateMachine.isRunning()) {
             PackageManager.PERMISSION_DENIED
-        } else try {
-            PermissionManagerApis.checkPermission(permName, pkgName, userId)
-        } catch (tr: RemoteException) {
-            throw RuntimeException(tr.message, tr)
+        } else {
+            Android17Compat.checkPermission(permName, pkgName, userId)
         }
     }
 
@@ -77,21 +83,13 @@ object ShizukuSystemApis {
         if (!ShizukuStateMachine.isRunning()) {
             return
         }
-        try {
-            PermissionManagerApis.grantRuntimePermission(packageName, permissionName, userId)
-        } catch (tr: RemoteException) {
-            throw RuntimeException(tr.message, tr)
-        }
+        Android17Compat.grantRuntimePermission(packageName, permissionName, userId)
     }
 
     fun revokeRuntimePermission(packageName: String, permissionName: String, userId: Int) {
         if (!ShizukuStateMachine.isRunning()) {
             return
         }
-        try {
-            PermissionManagerApis.revokeRuntimePermission(packageName, permissionName, userId)
-        } catch (tr: RemoteException) {
-            throw RuntimeException(tr.message, tr)
-        }
+        Android17Compat.revokeRuntimePermission(packageName, permissionName, userId)
     }
 }
