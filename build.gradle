@@ -1,6 +1,8 @@
 plugins {
     id "idea"
     id "com.android.library" apply false
+    // Keep AGP 9 built-in Kotlin aligned with the serialization plugin version in settings.gradle
+    id "org.jetbrains.kotlin.plugin.serialization" apply false
 }
 
 idea.module {
