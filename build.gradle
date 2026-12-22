@@ -14,7 +14,7 @@ subprojects { subproject ->
         android {
             compileSdkVersion "android-37.0"
             buildToolsVersion = "37.0.0"
-            ndkVersion = project.findProperty("ndkVersion")?.toString() ?: "29.0.13113456"
+            ndkVersion = project.findProperty("ndkVersion")?.toString() ?: "30.0.16248370"
             defaultConfig {
                 minSdk = 24
                 targetSdk = 37
