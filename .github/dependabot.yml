@@ -25,13 +25,15 @@ updates:
       prefix: "deps"
       include: "scope"
     groups:
-      # Keep coupled AGP / Gradle wrapper / Kotlin updates in one visible PR
+      # Keep coupled AGP / Gradle wrapper / Kotlin / Rikka AGP plugins in one visible PR
       android-toolchain:
         patterns:
           - "com.android.application"
           - "com.android.library"
           - "gradle-wrapper"
           - "org.jetbrains.kotlin.*"
+          - "dev.rikka.tools.autoresconfig"
+          - "dev.rikka.tools.materialthemebuilder"
       # Keep native prefab ABI bumps (NDK-coupled) isolated from Java/Kotlin libs
       native-abi:
         patterns:
@@ -46,6 +48,8 @@ updates:
           - "com.android.library"
           - "gradle-wrapper"
           - "org.jetbrains.kotlin.*"
+          - "dev.rikka.tools.autoresconfig"
+          - "dev.rikka.tools.materialthemebuilder"
           - "org.lsposed.libcxx:libcxx"
           - "io.github.vvb2060.ndk:boringssl"
         update-types:
@@ -60,6 +64,8 @@ updates:
           - "com.android.library"
           - "gradle-wrapper"
           - "org.jetbrains.kotlin.*"
+          - "dev.rikka.tools.autoresconfig"
+          - "dev.rikka.tools.materialthemebuilder"
           - "org.lsposed.libcxx:libcxx"
           - "io.github.vvb2060.ndk:boringssl"
         update-types:

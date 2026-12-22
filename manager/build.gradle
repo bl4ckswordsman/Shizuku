@@ -19,7 +19,7 @@ android {
         versionName = rootProject.ext.versionName
         externalNativeBuild {
             cmake {
-                arguments = ["-DANDROID_STL=none"]
+                arguments = ["-DANDROID_STL=none", "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF"]
             }
         }
     }
