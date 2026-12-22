@@ -4,6 +4,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "ci"
       include: "scope"
@@ -16,13 +18,41 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
     commit-message:
       prefix: "deps"
       include: "scope"
     groups:
-      gradle-dependencies:
+      gradle-minor-and-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
       # Keep upstream alpha Material 3 Expressive pin unless intentionally upgraded
       - dependency-name: "com.google.android.material:material"
+      # AGP 9+ drops org.jetbrains.kotlin.android and requires a coordinated Gradle/Kotlin migration
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "com.android.library"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "gradle-wrapper"
+        update-types: ["version-update:semver-major"]
+      # Kotlin minor releases are compiler/feature releases coupled to AGP/Gradle; allow patches only
+      - dependency-name: "org.jetbrains.kotlin.*"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      # Native prefab ABIs coupled to NDK version and JNI build in build.gradle
+      - dependency-name: "org.lsposed.libcxx:libcxx"
+      - dependency-name: "io.github.vvb2060.ndk:boringssl"
+      # Avoid unreviewed major jumps on networking and hidden-API plumbing
+      - dependency-name: "com.squareup.okhttp3:okhttp"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dev.rikka.hidden:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dev.rikka.tools.refine"
+        update-types: ["version-update:semver-major"]
