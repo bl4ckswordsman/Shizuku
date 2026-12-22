@@ -1,10 +1,8 @@
 import java.nio.file.Paths
 import org.gradle.process.ExecOperations
-import com.android.build.gradle.internal.tasks.CompileArtProfileTask
 
 plugins {
     id "com.android.application"
-    id "org.jetbrains.kotlin.android"
     id "org.jetbrains.kotlin.plugin.serialization"
     id "dev.rikka.tools.refine"
     id "dev.rikka.tools.autoresconfig"
@@ -49,10 +47,7 @@ android {
             version = "3.31.6"
         }
     }
-    kotlinOptions {
-        jvmTarget = "21"
-    }
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging = true
         }
@@ -68,6 +63,12 @@ android {
     }
     testOptions {
         unitTests.returnDefaultValues = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
     }
 }
 
@@ -120,7 +121,9 @@ def collapseReleaseResourceNames = tasks.register("collapseReleaseResourceNames"
 }
 
 afterEvaluate {
-    tasks.getByName("optimizeReleaseResources").finalizedBy(collapseReleaseResourceNames)
+    tasks.matching { it.name == "optimizeReleaseResources" }.configureEach {
+        finalizedBy(collapseReleaseResourceNames)
+    }
     tasks.getByName("preReleaseBuild").dependsOn(":shell:assembleRelease")
     tasks.getByName("preDebugBuild").dependsOn(":shell:assembleDebug")
 }
@@ -149,7 +152,7 @@ android.applicationVariants.configureEach { variant ->
     }
 }
 
-tasks.withType(CompileArtProfileTask.class).configureEach {
+tasks.matching { it.name.endsWith("ArtProfile") }.configureEach {
     enabled = false
 }
 configurations.configureEach {
