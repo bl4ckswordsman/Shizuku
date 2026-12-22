@@ -1,0 +1,24 @@
+// CI-only init script to avoid Maven Central HTTP 429 rate limits on shared
+// GitHub-hosted runner egress IPs. Inserts Google's official Maven Central
+// mirror immediately before mavenCentral(), keeping mavenCentral() as fallback.
+def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+
+def insertMirrorBeforeCentral = { RepositoryHandler repos ->
+    def centralRepo = repos.find { repo ->
+        repo instanceof MavenArtifactRepository &&
+            repo.url.toString().startsWith("https://repo.maven.apache.org/maven2")
+    }
+    if (centralRepo != null && repos.findByName("GoogleMavenCentralMirror") == null) {
+        def mirror = repos.maven {
+            name = "GoogleMavenCentralMirror"
+            url = uri(mirrorUrl)
+        }
+        repos.remove(mirror)
+        repos.add(repos.indexOf(centralRepo), mirror)
+    }
+}
+
+gradle.settingsEvaluated { settings ->
+    insertMirrorBeforeCentral(settings.pluginManagement.repositories)
+    insertMirrorBeforeCentral(settings.dependencyResolutionManagement.repositories)
+}

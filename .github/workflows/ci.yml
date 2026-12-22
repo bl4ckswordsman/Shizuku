@@ -39,7 +39,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Run unit tests and debug APK build
-        run: ./gradlew :server:testDebugUnitTest :manager:testDebugUnitTest :manager:assembleDebug --stacktrace
+        run: ./gradlew --init-script .github/gradle/mirror.init.gradle :server:testDebugUnitTest :manager:testDebugUnitTest :manager:assembleDebug --stacktrace
 
       - name: Verify APK manifest invariants with apkanalyzer
         run: |

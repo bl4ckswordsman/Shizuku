@@ -100,7 +100,7 @@ jobs:
           if [ "$IS_PRERELEASE" = "true" ]; then
             GRADLE_ARGS="$GRADLE_ARGS -Pbeta"
           fi
-          ./gradlew :manager:testDebugUnitTest :manager:assembleRelease $GRADLE_ARGS --stacktrace
+          ./gradlew --init-script .github/gradle/mirror.init.gradle :manager:testDebugUnitTest :manager:assembleRelease $GRADLE_ARGS --stacktrace
 
       - name: Verify APK signature, manifest invariants, and generate SHA256SUMS
         env:
