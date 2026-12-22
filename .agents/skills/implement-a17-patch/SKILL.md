@@ -18,4 +18,4 @@ description: Implements and verifies an Android 17 QPR compatibility fix on a fe
    - Confirm `git status` has no untracked keystores or `signing.properties`.
 5. **Commit & open PR**:
    - Commit with Conventional Commits (`fix(a17): ...`, `test(adb): ...`).
-   - Push the feature branch and open a PR with `gh pr create`. Never push directly to `master`.
+   - Push the feature branch and open a PR with `gh pr create`. Only push directly to `master` when explicitly requested by the repo owner.

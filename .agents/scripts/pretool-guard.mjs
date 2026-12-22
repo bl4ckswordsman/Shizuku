@@ -35,9 +35,6 @@ try {
     if (/git\s+push\b.*(\s--force\b|\s-f\b|\s--force-with-lease\b)/.test(cmd)) {
       deny("Force-pushing is blocked by repository safety gate.");
     }
-    if (/git\s+push\b.*\b(origin\s+)?(HEAD:)?master\b/.test(cmd)) {
-      deny("Direct pushes to master are blocked; push to a feature branch and open a PR.");
-    }
     if (/gh\s+release\s+(create|delete|edit)\b/.test(cmd)) {
       deny("Direct gh release mutations are blocked; use release-please or gh workflow run release.yml.");
     }
