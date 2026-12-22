@@ -28,7 +28,7 @@ subprojects { subproject ->
 }
 
 def gitCommitCount = Integer.parseInt("git rev-list --count HEAD".execute([], project.rootDir).text.trim())
-def baseVersionName = "13.7.1" // x-release-please-version
+def baseVersionName = "13.7.2" // x-release-please-version
 def isBeta = project.hasProperty("beta")
 def forkSuffix = project.findProperty("forkSuffix") ?: "a17"
 ext {
