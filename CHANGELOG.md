@@ -1,5 +1,22 @@
 # Changelog
 
+## [13.7.2](https://github.com/bl4ckswordsman/Shizuku/compare/v13.7.1...v13.7.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **a17:** disable JDWP provider for debug app_process on Android 17+ ([ac988a7](https://github.com/bl4ckswordsman/Shizuku/commit/ac988a779d466fa1eb0e56bf36ab6143b1ad7060))
+* **a17:** reach package/permission fallbacks and add UserListCompat ([3dc183b](https://github.com/bl4ckswordsman/Shizuku/commit/3dc183b3b987a6c8b402704afbbb482e36e52ad6))
+* **a17:** route manager system APIs through compat layer and keep R8 binders ([e4b8f63](https://github.com/bl4ckswordsman/Shizuku/commit/e4b8f637ff6c22494af6ecf05dcd33ffd1effeec))
+* **adb:** propagate mDNS host, gate local-network permission, and guard QPR3 redaction ([dc9760b](https://github.com/bl4ckswordsman/Shizuku/commit/dc9760bf954d412ed3150034552cf97776491403))
+
+
+### Dependencies
+
+* **deps:** bump com.squareup.okhttp3:okhttp ([8d2beb4](https://github.com/bl4ckswordsman/Shizuku/commit/8d2beb49dc49c8c421a78deec73b6b50c08c9250))
+* **deps:** bump the gradle-minor-and-patch group across 1 directory with 10 updates ([06aac7c](https://github.com/bl4ckswordsman/Shizuku/commit/06aac7ce6450dd0f1e711567abf9912994b826c5))
+* **deps:** bump the native-abi group across 1 directory with 2 updates ([fe596ed](https://github.com/bl4ckswordsman/Shizuku/commit/fe596ed702a0be60a3a9fec8c1fbe315211051b0))
+
 ## [13.7.1](https://github.com/bl4ckswordsman/Shizuku/compare/v13.7.0...v13.7.1) (2026-12-18)
 
 
