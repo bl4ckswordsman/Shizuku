@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.asFlow
 import androidx.work.*
 import java.io.EOFException
+import java.net.ConnectException
 import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -74,81 +75,29 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 return Result.failure()
             }
 
-            val endpoint: Pair<String, Int> = if (!needsMdns) {
-                "127.0.0.1" to tcpPort
-            } else callbackFlow {
-                val adbMdns = AdbMdns(applicationContext, AdbMdns.TLS_CONNECT) { p ->
-                    if (p.second > 0) trySend(p)
-                }
-
-                var awaitingAuth = false
-                var timeoutJob: Job? = null
-                var unlockReceiver: BroadcastReceiver? = null
-
-                fun startDiscoveryWithTimeout() {
-                    adbMdns.start()
-                    timeoutJob?.cancel()
-                    timeoutJob = launch {
-                        delay(15_000)
-                        close(TimeoutException("Timed out during mDNS port discovery"))
+            if (!needsMdns) {
+                try {
+                    AdbStarter.startAdb(applicationContext, tcpPort, "127.0.0.1")
+                } catch (e: ConnectException) {
+                    val canUseMdns = !LocalNetworkPermission.isEnforcedForMdns(applicationContext) ||
+                        LocalNetworkPermission.isGranted(applicationContext)
+                    if (shouldFallbackToMdns(
+                            usedDirectTcp = true,
+                            error = e,
+                            isTlsSupported = EnvironmentUtils.isTlsSupported(),
+                            canUseMdns = canUseMdns
+                        )
+                    ) {
+                        val endpoint = discoverMdnsEndpoint(cr)
+                        AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first)
+                    } else {
+                        throw e
                     }
                 }
-
-                fun handleAuth() {
-                    val km = applicationContext.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-                    if (km.isKeyguardLocked) {
-                        val notification = ShizukuReceiverStarter.buildNotification(
-                            applicationContext,
-                            null
-                        )
-                        val foregroundInfo = ForegroundInfo(
-                            ShizukuReceiverStarter.NOTIFICATION_ID,
-                            notification
-                        )
-                        setForegroundAsync(foregroundInfo)
-
-                        val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
-                        unlockReceiver = object : BroadcastReceiver() {
-                            override fun onReceive(context: Context, intent: Intent) {
-                                if (intent.action == Intent.ACTION_USER_PRESENT) {
-                                    context.unregisterReceiver(this)
-                                    unlockReceiver = null
-                                    AdbSettings.trySetAdbWifiEnabled(cr, true)
-                                }
-                            }
-                        }
-                        applicationContext.registerReceiver(unlockReceiver, filter)
-                    } else awaitingAuth = true
-                    timeoutJob?.cancel()
-                    adbMdns.stop()
-                }
-
-                val observer = object : ContentObserver(null) {
-                    override fun onChange(selfChange: Boolean) {
-                        when (Settings.Global.getInt(cr, "adb_wifi_enabled", 0)) {
-                            0 -> if (EnvironmentUtils.isAdbWifiDisabledConfirmed(applicationContext)) {
-                                if (awaitingAuth) {
-                                    close(SecurityException("Network is not authorized for wireless debugging"))
-                                } else handleAuth()
-                            }
-                            1 -> startDiscoveryWithTimeout()
-                        }
-                    }
-                }
-
-                AdbSettings.trySetAdbWifiEnabled(cr, true)
-                cr.registerContentObserver(Settings.Global.getUriFor("adb_wifi_enabled"), false, observer)
-                startDiscoveryWithTimeout()
-
-                awaitClose {
-                    adbMdns.stop()
-                    timeoutJob?.cancel()
-                    cr.unregisterContentObserver(observer)
-                    unlockReceiver?.let { applicationContext.unregisterReceiver(it) }
-                }
-            }.first()
-
-            AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first)
+            } else {
+                val endpoint = discoverMdnsEndpoint(cr)
+                AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first)
+            }
             Starter.waitForBinder()
 
             val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -169,12 +118,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
             throw e
         } catch (e: Exception) {
-            val ignored = listOf(
-                EOFException::class,
-                SecurityException::class,
-                TimeoutException::class
-            )
-            if (ignored.none { it.isInstance(e) }) showErrorNotification(applicationContext, e)
+            if (!shouldIgnoreErrorNotification(e)) showErrorNotification(applicationContext, e)
 
             if (ShizukuStateMachine.update() == ShizukuStateMachine.State.RUNNING) {
                 return Result.success()
@@ -187,6 +131,78 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             }
         }
     }
+
+    private suspend fun discoverMdnsEndpoint(cr: ContentResolver): Pair<String, Int> = callbackFlow {
+        val adbMdns = AdbMdns(applicationContext, AdbMdns.TLS_CONNECT) { p ->
+            if (p.second > 0) trySend(p)
+        }
+
+        var awaitingAuth = false
+        var timeoutJob: Job? = null
+        var unlockReceiver: BroadcastReceiver? = null
+
+        fun startDiscoveryWithTimeout() {
+            adbMdns.start()
+            timeoutJob?.cancel()
+            timeoutJob = launch {
+                delay(15_000)
+                close(TimeoutException("Timed out during mDNS port discovery"))
+            }
+        }
+
+        fun handleAuth() {
+            val km = applicationContext.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+            if (km.isKeyguardLocked) {
+                val notification = ShizukuReceiverStarter.buildNotification(
+                    applicationContext,
+                    null
+                )
+                val foregroundInfo = ForegroundInfo(
+                    ShizukuReceiverStarter.NOTIFICATION_ID,
+                    notification
+                )
+                setForegroundAsync(foregroundInfo)
+
+                val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
+                unlockReceiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        if (intent.action == Intent.ACTION_USER_PRESENT) {
+                            context.unregisterReceiver(this)
+                            unlockReceiver = null
+                            AdbSettings.trySetAdbWifiEnabled(cr, true)
+                        }
+                    }
+                }
+                applicationContext.registerReceiver(unlockReceiver, filter)
+            } else awaitingAuth = true
+            timeoutJob?.cancel()
+            adbMdns.stop()
+        }
+
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                when (Settings.Global.getInt(cr, "adb_wifi_enabled", 0)) {
+                    0 -> if (EnvironmentUtils.isAdbWifiDisabledConfirmed(applicationContext)) {
+                        if (awaitingAuth) {
+                            close(SecurityException("Network is not authorized for wireless debugging"))
+                        } else handleAuth()
+                    }
+                    1 -> startDiscoveryWithTimeout()
+                }
+            }
+        }
+
+        AdbSettings.trySetAdbWifiEnabled(cr, true)
+        cr.registerContentObserver(Settings.Global.getUriFor("adb_wifi_enabled"), false, observer)
+        startDiscoveryWithTimeout()
+
+        awaitClose {
+            adbMdns.stop()
+            timeoutJob?.cancel()
+            cr.unregisterContentObserver(observer)
+            unlockReceiver?.let { applicationContext.unregisterReceiver(it) }
+        }
+    }.first()
 
     private fun showLocalNetworkConsentNotification(context: Context) {
         val channel = NotificationChannel(
@@ -255,6 +271,23 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     companion object {
+        private val IGNORED_ERROR_EXCEPTIONS = listOf(
+            EOFException::class,
+            SecurityException::class,
+            TimeoutException::class,
+            ConnectException::class
+        )
+
+        internal fun shouldIgnoreErrorNotification(error: Throwable): Boolean =
+            IGNORED_ERROR_EXCEPTIONS.any { it.isInstance(error) }
+
+        internal fun shouldFallbackToMdns(
+            usedDirectTcp: Boolean,
+            error: Throwable,
+            isTlsSupported: Boolean,
+            canUseMdns: Boolean
+        ): Boolean = usedDirectTcp && error is ConnectException && isTlsSupported && canUseMdns
+
         fun enqueue(context: Context) {
             val cb = Constraints.Builder()
             if (EnvironmentUtils.isWifiRequired())

@@ -33,5 +33,7 @@ def isBeta = project.hasProperty("beta")
 def forkSuffix = project.findProperty("forkSuffix") ?: "a17"
 ext {
     versionCode = gitCommitCount
-    versionName = "${baseVersionName}.r${gitCommitCount}-${forkSuffix}${if (isBeta) "-beta" else ""}"
+    // Keep stable release versionName as pure SemVer matching release-please tags (vX.Y.Z)
+    // so update managers like Obtainium can compare installed vs. release versions reliably.
+    versionName = isBeta ? "${baseVersionName}-beta.r${gitCommitCount}-${forkSuffix}" : baseVersionName
 }
