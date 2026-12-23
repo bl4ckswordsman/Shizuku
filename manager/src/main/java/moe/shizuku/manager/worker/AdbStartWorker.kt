@@ -52,12 +52,10 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             )
 
             val cr = applicationContext.contentResolver
-            val tcpPort = EnvironmentUtils.getAdbTcpPort()
-
-            if (tcpPort <= 0 && Build.VERSION.SDK_INT < 37) {
-                AdbSettings.tryEnableAdb(cr)
-            }
+            AdbSettings.tryEnableAdb(cr)
             AdbSettings.tryResetAdbAllowedConnectionTime(cr)
+
+            val tcpPort = EnvironmentUtils.getAdbTcpPort()
 
             if (tcpPort > 0 && !ShizukuSettings.getTcpMode()) {
                 AdbStarter.stopTcp(applicationContext, tcpPort)
