@@ -1,5 +1,13 @@
 # Changelog
 
+## [13.7.3](https://github.com/bl4ckswordsman/Shizuku/compare/v13.7.2...v13.7.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* **adb:** handle refused TCP fallback and align release versionName ([53f9d3a](https://github.com/bl4ckswordsman/Shizuku/commit/53f9d3a0ad178e3a43d3730f99c3df84776d0f7e))
+* **ui:** use colorOnSurface for Toggle all card text ([93b80cf](https://github.com/bl4ckswordsman/Shizuku/commit/93b80cf6483671acb2cdcbdb6f74b66093d43583))
+
 ## [13.7.2](https://github.com/bl4ckswordsman/Shizuku/compare/v13.7.2...v13.7.2) (2026-12-22)
 
 
