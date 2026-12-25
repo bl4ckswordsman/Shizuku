@@ -81,7 +81,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 // actionable consent notification instead of retrying every 15s timeout.
                 Log.w(TAG, "exit=consent")
                 showLocalNetworkConsentNotification(applicationContext)
-                updateNotification(applicationContext, WorkerState.STOPPED)
+                dismissProgress()
                 return Result.failure()
             }
 
@@ -111,8 +111,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             Log.w(TAG, "waiting for binder")
             Starter.waitForBinder()
 
-            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
+            dismissAll()
 
             Log.w(TAG, "exit=success")
             return Result.success()
@@ -136,6 +135,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
             if (ShizukuStateMachine.update() == ShizukuStateMachine.State.RUNNING) {
                 Log.w(TAG, "exit=recovered-running")
+                dismissAll()
                 return Result.success()
             } else {
                 updateNotification(
@@ -219,10 +219,20 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }.first()
 
+    private fun notifications() =
+        applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    private fun dismissProgress() = notifications().cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
+
+    private fun dismissAll() {
+        dismissProgress()
+        notifications().cancel(NOTIFICATION_ID)
+    }
+
     private fun showLocalNetworkConsentNotification(context: Context) {
         val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.wadb_notification_title),
+            ACTION_CHANNEL_ID,
+            context.getString(R.string.wadb_local_network_consent_title),
             NotificationManager.IMPORTANCE_HIGH
         )
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -240,7 +250,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
         )
 
         val msg = context.getString(R.string.wadb_local_network_consent_text)
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, ACTION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_system_icon)
             .setContentTitle(context.getString(R.string.wadb_local_network_consent_title))
             .setContentText(msg)
@@ -322,6 +332,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             )
         }
         const val CHANNEL_ID = "AdbStartWorker"
+        const val ACTION_CHANNEL_ID = "AdbStartWorkerAction"
         const val NOTIFICATION_ID = 1448
     }
 }
