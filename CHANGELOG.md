@@ -1,5 +1,17 @@
 # Changelog
 
+## [13.7.4](https://github.com/bl4ckswordsman/Shizuku/compare/v13.7.3...v13.7.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* **adb:** add ADB socket read timeout ([89c1551](https://github.com/bl4ckswordsman/Shizuku/commit/89c1551425cf11f3b7fd79be204d389c4fd75853))
+* **adb:** always invoke best-effort tryEnableAdb in AdbStartWorker ([1ccd1c9](https://github.com/bl4ckswordsman/Shizuku/commit/1ccd1c9eaea4ccfae1b95b419e356b35a0b29af6))
+* **adb:** bound background start attempts ([44852e8](https://github.com/bl4ckswordsman/Shizuku/commit/44852e84143583531296a36fdf17cfec1dc627c6))
+* **adb:** clear progress notification on terminal paths ([616d257](https://github.com/bl4ckswordsman/Shizuku/commit/616d2573c06b293b3994e4d56f89da682487437f))
+* **adb:** surface repeated background start failures ([3f9df16](https://github.com/bl4ckswordsman/Shizuku/commit/3f9df16e6f11fcd83ee1796e7cad1e1896b767e4))
+* **ui:** use colorOnPrimaryContainer for Snackbar text ([6a74984](https://github.com/bl4ckswordsman/Shizuku/commit/6a7498425cb7e33afc91f86d382b71d0a673befd))
+
 ## [13.7.3](https://github.com/bl4ckswordsman/Shizuku/compare/v13.7.2...v13.7.3) (2026-12-23)
 
 
