@@ -5,6 +5,13 @@ on:
     branches: [master]
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Manual run mode (release-please updates the PR only)'
+        type: choice
+        options:
+          - beta-prerelease
+          - release-please
+        default: beta-prerelease
       prerelease:
         description: 'Build and publish a signed beta prerelease APK'
         type: boolean
@@ -23,7 +30,9 @@ concurrency:
 
 jobs:
   release-please:
-    if: github.event_name == 'push'
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'release-please')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -45,7 +54,7 @@ jobs:
     if: >-
       !cancelled() && (
         (github.event_name == 'push' && needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true') ||
-        github.event_name == 'workflow_dispatch'
+        (github.event_name == 'workflow_dispatch' && inputs.mode != 'release-please')
       )
     runs-on: ubuntu-24.04
     environment: release
