@@ -23,6 +23,7 @@ import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
@@ -87,7 +88,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
             if (!needsMdns) {
                 try {
-                    AdbStarter.startAdb(applicationContext, tcpPort, "127.0.0.1", log = logLine)
+                    connectAndStart("127.0.0.1", tcpPort)
                 } catch (e: ConnectException) {
                     val canUseMdns = !LocalNetworkPermission.isEnforcedForMdns(applicationContext) ||
                         LocalNetworkPermission.isGranted(applicationContext)
@@ -99,22 +100,24 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                         )
                     ) {
                         val endpoint = discoverMdnsEndpoint(cr)
-                        AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first, log = logLine)
+                        connectAndStart(endpoint.first, endpoint.second)
                     } else {
                         throw e
                     }
                 }
             } else {
                 val endpoint = discoverMdnsEndpoint(cr)
-                AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first, log = logLine)
+                connectAndStart(endpoint.first, endpoint.second)
             }
             Log.w(TAG, "waiting for binder")
-            Starter.waitForBinder()
+            withTimeout(60_000) { Starter.waitForBinder() }
 
             dismissAll()
 
             Log.w(TAG, "exit=success")
             return Result.success()
+        } catch (e: TimeoutCancellationException) {
+            return onAttemptFailed(TimeoutException("Start attempt timed out: ${e.message}"))
         } catch (e: CancellationException) {
             Log.w(TAG, "exit=cancelled", e)
             val state = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -130,20 +133,27 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "exit=failure attempt=$runAttemptCount", e)
-            if (!shouldIgnoreErrorNotification(e, runAttemptCount)) showErrorNotification(applicationContext, e)
+            return onAttemptFailed(e)
+        }
+    }
 
-            if (ShizukuStateMachine.update() == ShizukuStateMachine.State.RUNNING) {
-                Log.w(TAG, "exit=recovered-running")
-                dismissAll()
-                return Result.success()
-            } else {
-                updateNotification(
-                    applicationContext,
-                    WorkerState.AWAITING_RETRY
-                )
-                return Result.retry()
-            }
+    private suspend fun connectAndStart(host: String, port: Int) =
+        withTimeout(90_000) { AdbStarter.startAdb(applicationContext, port, host, logLine) }
+
+    private fun onAttemptFailed(e: Exception): Result {
+        Log.w(TAG, "exit=failure attempt=$runAttemptCount", e)
+        if (!shouldIgnoreErrorNotification(e, runAttemptCount)) showErrorNotification(applicationContext, e)
+
+        if (ShizukuStateMachine.update() == ShizukuStateMachine.State.RUNNING) {
+            Log.w(TAG, "exit=recovered-running")
+            dismissAll()
+            return Result.success()
+        } else {
+            updateNotification(
+                applicationContext,
+                WorkerState.AWAITING_RETRY
+            )
+            return Result.retry()
         }
     }
 
