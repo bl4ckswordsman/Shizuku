@@ -46,6 +46,7 @@ class AdbClient(private val host: String, private val port: Int, private val key
         val socket = Socket()
         val address = InetSocketAddress(host, port)
         socket.connect(address, 5000)
+        socket.soTimeout = 30_000
 
         socket.tcpNoDelay = true
         plainInputStream = DataInputStream(socket.getInputStream())
