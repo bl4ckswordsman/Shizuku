@@ -23,6 +23,14 @@ class AdbStartWorkerTest {
     }
 
     @Test
+    fun shouldIgnoreErrorNotification_surfacesTransientExceptionAfterMaxSilentAttempts() {
+        val timeout = TimeoutException("timeout")
+        assertTrue(AdbStartWorker.shouldIgnoreErrorNotification(timeout, runAttemptCount = 0))
+        assertTrue(AdbStartWorker.shouldIgnoreErrorNotification(timeout, runAttemptCount = 1))
+        assertFalse(AdbStartWorker.shouldIgnoreErrorNotification(timeout, runAttemptCount = 2))
+    }
+
+    @Test
     fun shouldFallbackToMdns_onlyOnDirectTcpConnectRefusedWithMdnsAvailable() {
         val refused = ConnectException("failed to connect to /127.0.0.1 (port 5555): ECONNREFUSED")
 
