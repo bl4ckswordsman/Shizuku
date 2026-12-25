@@ -131,7 +131,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "exit=failure attempt=$runAttemptCount", e)
-            if (!shouldIgnoreErrorNotification(e)) showErrorNotification(applicationContext, e)
+            if (!shouldIgnoreErrorNotification(e, runAttemptCount)) showErrorNotification(applicationContext, e)
 
             if (ShizukuStateMachine.update() == ShizukuStateMachine.State.RUNNING) {
                 Log.w(TAG, "exit=recovered-running")
@@ -153,6 +153,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
 
         var awaitingAuth = false
+        var wifiWrite: AdbSettings.WriteResult? = null
         var timeoutJob: Job? = null
         var unlockReceiver: BroadcastReceiver? = null
 
@@ -161,7 +162,13 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             timeoutJob?.cancel()
             timeoutJob = launch {
                 delay(15_000)
-                close(TimeoutException("Timed out during mDNS port discovery"))
+                val write = when (wifiWrite) {
+                    AdbSettings.WriteResult.Written -> "ok"
+                    is AdbSettings.WriteResult.PermissionDenied -> "denied"
+                    is AdbSettings.WriteResult.Failed -> "failed"
+                    null -> "not attempted"
+                }
+                close(TimeoutException("Timed out during mDNS port discovery (wireless debugging write: $write)"))
             }
         }
 
@@ -207,7 +214,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             }
         }
 
-        AdbSettings.trySetAdbWifiEnabled(cr, true)
+        wifiWrite = AdbSettings.trySetAdbWifiEnabled(cr, true)
         cr.registerContentObserver(Settings.Global.getUriFor("adb_wifi_enabled"), false, observer)
         startDiscoveryWithTimeout()
 
@@ -298,6 +305,8 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
     companion object {
         private const val TAG = "AdbStartWorker"
 
+        private const val MAX_SILENT_ATTEMPTS = 2
+
         private val IGNORED_ERROR_EXCEPTIONS = listOf(
             EOFException::class,
             SecurityException::class,
@@ -305,8 +314,8 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             ConnectException::class
         )
 
-        internal fun shouldIgnoreErrorNotification(error: Throwable): Boolean =
-            IGNORED_ERROR_EXCEPTIONS.any { it.isInstance(error) }
+        internal fun shouldIgnoreErrorNotification(error: Throwable, runAttemptCount: Int = 0): Boolean =
+            runAttemptCount < MAX_SILENT_ATTEMPTS && IGNORED_ERROR_EXCEPTIONS.any { it.isInstance(error) }
 
         internal fun shouldFallbackToMdns(
             usedDirectTcp: Boolean,
