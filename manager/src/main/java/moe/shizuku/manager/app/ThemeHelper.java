@@ -47,9 +47,10 @@ public class ThemeHelper {
     }
 
     public static void applySnackbarTheme(Context context, Snackbar snackbar) {
+        int onContainer = resolveColor(context, R.attr.colorOnPrimaryContainer);
         snackbar.setBackgroundTint(resolveColor(context, R.attr.colorPrimaryContainer))
-            .setTextColor(resolveColor(context, R.attr.colorOnSurface))
-            .setActionTextColor(resolveColor(context, R.attr.colorPrimary));
+            .setTextColor(onContainer)
+            .setActionTextColor(onContainer);
     }
 
     private static int resolveColor(Context context, int color) {
