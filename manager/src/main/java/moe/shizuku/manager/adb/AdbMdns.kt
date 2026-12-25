@@ -133,18 +133,19 @@ class AdbMdns(
 
     private fun onServiceResolved(resolvedService: NsdServiceInfo) {
         val host = resolvedService.host?.hostAddress
-        if (host != null && running && NetworkInterface.getNetworkInterfaces()
-                .asSequence()
-                .any { networkInterface ->
-                    networkInterface.inetAddresses
-                        .asSequence()
-                        .any { host == it.hostAddress }
-                }
-            && isPortAvailable(host, resolvedService.port)
-        ) {
+        val local = host != null && NetworkInterface.getNetworkInterfaces().asSequence()
+            .any { ni -> ni.inetAddresses.asSequence().any { host == it.hostAddress } }
+        val listening = local && isPortAvailable(host!!, resolvedService.port)
+        if (host != null && running && listening) {
             Log.w(TAG, "Resolved $serviceType at $host:${resolvedService.port}")
             serviceName = resolvedService.serviceName
             observer.onChanged(host to resolvedService.port)
+        } else {
+            Log.w(
+                TAG,
+                "Rejected resolved service host=$host port=${resolvedService.port} " +
+                    "running=$running local=$local listening=$listening"
+            )
         }
         drainResolveQueue()
     }

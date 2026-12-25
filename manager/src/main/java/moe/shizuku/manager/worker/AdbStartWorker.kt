@@ -13,6 +13,7 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.asFlow
 import androidx.work.*
@@ -44,6 +45,8 @@ import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    private val logLine: (String) -> Unit = { Log.w(TAG, it.trim()) }
+
     override suspend fun doWork(): Result {
         try {
             updateNotification(
@@ -58,16 +61,25 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val tcpPort = EnvironmentUtils.getAdbTcpPort()
 
             if (tcpPort > 0 && !ShizukuSettings.getTcpMode()) {
+                Log.w(TAG, "stopTcp port=$tcpPort")
                 AdbStarter.stopTcp(applicationContext, tcpPort)
+                Log.w(TAG, "stopTcp returned")
             }
 
             val needsMdns = tcpPort <= 0 || EnvironmentUtils.isWifiRequired()
+            Log.w(
+                TAG,
+                "start attempt=$runAttemptCount sdk=${Build.VERSION.SDK_INT} tcpPort=$tcpPort " +
+                    "tcpMode=${ShizukuSettings.getTcpMode()} needsMdns=$needsMdns " +
+                    "lnpGranted=${LocalNetworkPermission.isGranted(applicationContext)}"
+            )
             if (needsMdns &&
                 LocalNetworkPermission.isEnforcedForMdns(applicationContext) &&
                 !LocalNetworkPermission.isGranted(applicationContext)
             ) {
                 // Inspired by thejaustin/ShizukuPlus@ddbf16257f (Apache-2.0): fail fast with an
                 // actionable consent notification instead of retrying every 15s timeout.
+                Log.w(TAG, "exit=consent")
                 showLocalNetworkConsentNotification(applicationContext)
                 updateNotification(applicationContext, WorkerState.STOPPED)
                 return Result.failure()
@@ -75,7 +87,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
             if (!needsMdns) {
                 try {
-                    AdbStarter.startAdb(applicationContext, tcpPort, "127.0.0.1")
+                    AdbStarter.startAdb(applicationContext, tcpPort, "127.0.0.1", log = logLine)
                 } catch (e: ConnectException) {
                     val canUseMdns = !LocalNetworkPermission.isEnforcedForMdns(applicationContext) ||
                         LocalNetworkPermission.isGranted(applicationContext)
@@ -87,22 +99,25 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                         )
                     ) {
                         val endpoint = discoverMdnsEndpoint(cr)
-                        AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first)
+                        AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first, log = logLine)
                     } else {
                         throw e
                     }
                 }
             } else {
                 val endpoint = discoverMdnsEndpoint(cr)
-                AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first)
+                AdbStarter.startAdb(applicationContext, endpoint.second, endpoint.first, log = logLine)
             }
+            Log.w(TAG, "waiting for binder")
             Starter.waitForBinder()
 
             val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
 
+            Log.w(TAG, "exit=success")
             return Result.success()
         } catch (e: CancellationException) {
+            Log.w(TAG, "exit=cancelled", e)
             val state = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 WorkerState.AWAITING_RETRY
             } else {
@@ -116,9 +131,11 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
             throw e
         } catch (e: Exception) {
+            Log.w(TAG, "exit=failure attempt=$runAttemptCount", e)
             if (!shouldIgnoreErrorNotification(e)) showErrorNotification(applicationContext, e)
 
             if (ShizukuStateMachine.update() == ShizukuStateMachine.State.RUNNING) {
+                Log.w(TAG, "exit=recovered-running")
                 return Result.success()
             } else {
                 updateNotification(
@@ -269,6 +286,8 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     companion object {
+        private const val TAG = "AdbStartWorker"
+
         private val IGNORED_ERROR_EXCEPTIONS = listOf(
             EOFException::class,
             SecurityException::class,
