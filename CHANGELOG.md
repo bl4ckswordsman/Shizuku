@@ -1,5 +1,12 @@
 # Changelog
 
+## [13.7.5](https://github.com/bl4ckswordsman/Shizuku/compare/v13.7.4...v13.7.5) (2027-01-01)
+
+
+### Dependencies
+
+* **deps:** bump the gradle-minor-and-patch group with 2 updates ([6ff34ca](https://github.com/bl4ckswordsman/Shizuku/commit/6ff34ca9c035e1569c6a0f0292e642e205ea3e10))
+
 ## [13.7.4](https://github.com/bl4ckswordsman/Shizuku/compare/v13.7.3...v13.7.4) (2026-12-25)
 
 
